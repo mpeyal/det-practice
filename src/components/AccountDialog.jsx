@@ -50,7 +50,7 @@ export default function AccountDialog({ onClose }) {
     setAvail(a => ({ ...a, current: { checking: true } }))
     try {
       const j = await fetchAiStatus({ verify: true, recheck })
-      setAvail({ map: j.availability || {}, def: j.defaultModel || null, current: { online: j.online, busy: j.busy, reason: j.reason, label: j.modelLabel } })
+      setAvail({ map: j.availability || {}, labels: j.labels || {}, def: j.defaultModel || null, current: { online: j.online, busy: j.busy, reason: j.reason, label: j.modelLabel } })
     } catch { setAvail(a => ({ ...a, current: null })) }
     announceAiChange()
   }
@@ -105,7 +105,7 @@ export default function AccountDialog({ onClose }) {
               }}>
                 <option value="">{avail.def?.label ? `Automatic — ${avail.def.label}${mark(avail.def.id)}` : 'Automatic (CLI default)'}</option>
                 {selectedModel && !modelOptions.some(m => m.id === selectedModel) && <option value={selectedModel}>{selectedModel}{mark(selectedModel)}</option>}
-                {modelOptions.map(m => <option key={m.id} value={m.id}>{m.label}{mark(m.id)}</option>)}
+                {modelOptions.map(m => <option key={m.id} value={m.id}>{avail.labels?.[m.id] || m.label}{mark(m.id)}</option>)}
               </select>
               {avail.current && (
                 <div data-testid="model-check" className={`mt-2 flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs font-bold ${avail.current.checking ? 'bg-neutral-100 text-neutral-500' : avail.current.online ? 'bg-[#d7ffb8] text-[#3f8f00]' : avail.current.busy ? 'bg-amber-50 text-amber-700' : 'bg-red-50 text-red-600'}`}>

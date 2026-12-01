@@ -250,7 +250,7 @@ async function accountStatus() {
     const r = await runCodexCmd(['login', 'status'])
     st.openaiAccount = { loggedIn: r.ok, status: r.out.trim() }
   }
-  st.models = { openai: codexModels, claude: [{ id: 'opus', label: 'Opus' }, { id: 'sonnet', label: 'Sonnet' }, { id: 'haiku', label: 'Haiku' }] }
+  st.models = { openai: codexModels, claude: ['opus', 'sonnet', 'haiku'].map(id => ({ id, label: claudeLabel(id) })) }
   return st
 }
 
@@ -284,9 +284,10 @@ function cliErrorSummary(error) {
   return msg.slice(0, 300)
 }
 
-function noteModelResult(provider, model, ok, error = '') {
+function noteModelResult(provider, model, ok, error = '', resolved = '') {
   const text = String(error)
-  modelHealth.set(`${provider}:${model || ''}`, { ok, at: Date.now(), error: ok ? '' : cliErrorSummary(error), raw: ok ? '' : text.slice(-1500), access: !ok && ACCESS_ERROR.test(text), rate: !ok && !ACCESS_ERROR.test(text) && RATE_ERROR.test(text) })
+  const prev = modelHealth.get(`${provider}:${model || ''}`)
+  modelHealth.set(`${provider}:${model || ''}`, { ok, at: Date.now(), resolved: resolved || prev?.resolved || '', error: ok ? '' : cliErrorSummary(error), raw: ok ? '' : text.slice(-1500), access: !ok && ACCESS_ERROR.test(text), rate: !ok && !ACCESS_ERROR.test(text) && RATE_ERROR.test(text) })
   saveHealth()
 }
 
@@ -294,7 +295,7 @@ function probeModel(provider, model) {
   const key = `${provider}:${model || ''}`
   if (probesInFlight.has(key)) return probesInFlight.get(key)
   const p = runClaude('Reply with exactly the word OK and nothing else.', model)
-    .then(r => { noteModelResult(provider, model, r.ok, r.error); return modelHealth.get(key) })
+    .then(r => { noteModelResult(provider, model, r.ok, r.error, r.resolvedModel); return modelHealth.get(key) })
     .finally(() => probesInFlight.delete(key))
   probesInFlight.set(key, p)
   return p
@@ -314,15 +315,30 @@ function friendlyGradeError(provider, model, error) {
 let statusCache = null
 const STATUS_TTL_MS = 30000
 
+/**
+ * Aliases (opus/sonnet/haiku) always mean "newest of that family" in the Claude
+ * CLI, so they keep working when new versions ship. The reply's modelUsage
+ * names the exact model that answered, e.g. claude-opus-5-5 → "Claude Opus 5.5".
+ */
+function resolvedClaudeModel(usage, requested) {
+  const ids = Object.keys(usage || {})
+  if (!ids.length) return ''
+  const family = /^(opus|sonnet|haiku)$/i.test(requested || '') ? requested.toLowerCase() : null
+  if (family) return ids.find(id => id.includes(family)) || ''
+  if (requested && ids.includes(requested)) return requested
+  // default model: the one that produced the most output (small helpers may also appear)
+  return ids.sort((a, b) => (usage[b]?.outputTokens || 0) - (usage[a]?.outputTokens || 0))[0]
+}
+
 function prettyOpenAiModel(id) {
   return String(id).split('-').map(w => /^gpt$/i.test(w) ? 'GPT' : w.charAt(0).toUpperCase() + w.slice(1)).join('-')
 }
 
 function prettyClaudeModel(id) {
   if (!id) return 'Claude (default model)'
-  const alias = { opus: 'Claude Opus', sonnet: 'Claude Sonnet', haiku: 'Claude Haiku' }[id]
+  const alias = { opus: 'Claude Opus (newest)', sonnet: 'Claude Sonnet (newest)', haiku: 'Claude Haiku (newest)' }[id]
   if (alias) return alias
-  const m = /^claude-(opus|sonnet|haiku)-(\d+)(?:-(\d))?/i.exec(id)
+  const m = /^claude-(opus|sonnet|haiku)-(\d+)(?:-(\d{1,2})(?=$|-))?/i.exec(id) // a trailing -YYYYMMDD date is not a version
   if (m) return `Claude ${m[1][0].toUpperCase()}${m[1].slice(1)} ${m[2]}${m[3] ? `.${m[3]}` : ''}`
   return id
 }
@@ -351,7 +367,7 @@ async function signInStatus() {
       if (!online) reason = 'Not signed in to ChatGPT'
     }
   } else {
-    models = [{ id: 'opus', label: 'Claude Opus' }, { id: 'sonnet', label: 'Claude Sonnet' }, { id: 'haiku', label: 'Claude Haiku' }]
+    models = ['opus', 'sonnet', 'haiku'].map(id => ({ id, label: prettyClaudeModel(id) }))
     let id = ''
     try { id = JSON.parse(await readFile(join(os.homedir(), '.claude', 'settings.json'), 'utf8')).model || '' } catch { /* none set */ }
     defaultModel = { id, label: prettyClaudeModel(id) }
@@ -372,8 +388,18 @@ async function signInStatus() {
  * Status for the pill. `model` is the user's chosen grading model ('' = the
  * provider default). Online only when signed in AND that model answered.
  */
+/** Best name for a Claude choice: exact version once a reply has told us. */
+function claudeLabel(id) {
+  const resolved = modelHealth.get(`claude:${id || ''}`)?.resolved
+  return resolved ? prettyClaudeModel(resolved) : prettyClaudeModel(id)
+}
+
 async function aiStatus(model = '', { verify = true } = {}) {
   const base = await signInStatus()
+  if (base.provider === 'claude') {
+    base.models = base.models.map(m => ({ ...m, label: claudeLabel(m.id) }))
+    base.defaultModel = { ...base.defaultModel, label: claudeLabel(base.defaultModel?.id) }
+  }
   const effective = model || base.defaultModel?.id || ''
   const label = (model ? base.models.find(m => m.id === model)?.label || (base.provider === 'openai' ? prettyOpenAiModel(model) : model) : base.defaultModel?.label) || base.defaultModel?.label
   const availability = {}
@@ -402,8 +428,10 @@ async function aiStatus(model = '', { verify = true } = {}) {
     }
     if (h) availability[effective || ''] = h.ok ? 'ok' : h.access ? 'not-on-plan' : h.rate ? 'busy' : 'error'
   }
+  const finalLabel = base.provider === 'claude' ? claudeLabel(effective) : label
   const busy = !!(base.signedIn && modelHealth.get(`${base.provider}:${effective}`)?.rate && healthFresh(modelHealth.get(`${base.provider}:${effective}`)))
-  return { ...base, model: effective, modelLabel: label, online, checking, busy, reason, availability }
+  const labels = Object.fromEntries(base.models.map(m => [m.id, m.label]))
+  return { ...base, model: effective, modelLabel: finalLabel, online, checking, busy, reason: reason.replace(label, finalLabel), availability, labels }
 }
 
 function which(cmd) {
@@ -467,7 +495,7 @@ function runClaude(prompt, model) {
       try {
         const data = JSON.parse(m[0])
         if (data.is_error) { resolve({ ok: false, error: data.result || 'CLI reported an error' }); return }
-        resolve({ ok: true, text: data.result || '' })
+        resolve({ ok: true, text: data.result || '', resolvedModel: resolvedClaudeModel(data.modelUsage, model) })
       } catch {
         resolve({ ok: false, error: 'could not parse claude CLI output' })
       }
@@ -631,7 +659,7 @@ function makeHandler(distDir) {
       const model = body.models?.[account.provider] ?? body.model
       const result = await runClaude(body.prompt, model)
       const effective = model || (await signInStatus()).defaultModel?.id || ''
-      noteModelResult(account.provider, effective, result.ok, result.error)
+      noteModelResult(account.provider, effective, result.ok, result.error, result.resolvedModel)
       if (!result.ok) {
         const label = (await signInStatus()).models.find(m => m.id === effective)?.label || effective
         result.error = friendlyGradeError(account.provider, label, result.error)

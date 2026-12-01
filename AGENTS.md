@@ -452,3 +452,17 @@ Account (we did not change their settings or Codex config).
 - `scripts/ai-status-check.cjs` makes **no real requests** by default (simulated
   busy / not-on-plan / signed-out). `REAL_PROBE=1` adds the real GPT-6-Luna check
   (~1 request).
+
+## Exact Claude versions in labels — 1.6.6 (2026-11-30, installed)
+
+User asked why Claude choices show no version and whether a new Opus would break
+them. Claude choices are the CLI aliases `opus`/`sonnet`/`haiku`, which always mean
+the newest model of that family on the user's plan, so new versions (Opus 5.6 / 6)
+are picked up automatically once Claude Code updates — nothing to change in the app.
+`claude -p --output-format json` replies include `modelUsage` keyed by the exact id
+(verified: `haiku` → `claude-haiku-5-5`, `opus` and default → `claude-opus-5-5`).
+`runClaude` now returns `resolvedModel`; probes and real grading store it in
+`modelHealth[...].resolved`, and labels become "Claude Opus 5.5" (before any reply:
+"Claude Opus (newest)"). Labels refresh with the daily check or any graded answer.
+`/api/status` returns `labels{id: name}` used by the AccountDialog dropdown.
+Name parsing ignores trailing -YYYYMMDD dates. Test: `node scripts/test-model-names.mjs`.
