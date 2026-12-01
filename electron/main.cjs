@@ -157,6 +157,8 @@ async function createWindow() {
   // Start the backend (static app + /api grading) on a free port.
   let url = `file://${path.join(DIST_DIR, 'index.html')}` // fallback
   try {
+    // lets the server remember which grading models work between launches
+    process.env.PARROT_DATA_DIR = app.getPath('userData')
     const { startServer } = await import(pathToFileURL(SERVER_ENTRY).href)
     const { port } = await startServer({ port: 0, distDir: DIST_DIR })
     url = `http://localhost:${port}`

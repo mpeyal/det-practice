@@ -61,6 +61,8 @@ export async function backendGrade({ kind, taskLabel, prompt, response }) {
     body: JSON.stringify({ prompt: promptText, models: getSettings().gradingModels || {} }),
   })
   const j = await r.json().catch(() => ({ ok: false, error: `HTTP ${r.status}` }))
+  // a real grading result tells us whether the model works: refresh the status pill
+  window.dispatchEvent(new Event('parrot-ai-status-changed'))
   if (!j.ok) throw new Error(j.error || 'backend grading failed')
   return parseGradeReply(j.text)
 }

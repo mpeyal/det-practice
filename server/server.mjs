@@ -18,7 +18,7 @@
 import { createServer } from 'node:http'
 import { spawn, execSync } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
-import { existsSync, readdirSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, extname, normalize, dirname } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import os from 'node:os'
@@ -254,11 +254,69 @@ async function accountStatus() {
   return st
 }
 
+// ---- does the selected model actually answer? ----
+// Being signed in is not enough: a ChatGPT/Claude plan may not include the
+// configured model (e.g. Codex rejects models outside the account's catalog).
+// Every real grading result and an occasional one-word probe record per model
+// whether it works, so the status pill only says "online" when it really is.
+// Checks are rare on purpose: a Codex request carries ~19k tokens of agent
+// instructions, so each probe uses real subscription allowance. Results are
+// kept for a day (saved to disk when the desktop app gives us a data folder),
+// and real grading results refresh them for free.
+const modelHealth = new Map() // `${provider}:${model}` → { ok, at, error, access, rate }
+const MODEL_HEALTH_TTL_MS = 24 * 60 * 60 * 1000
+const RATE_LIMIT_TTL_MS = 5 * 60 * 1000 // "too many requests" is temporary
+const probesInFlight = new Map()
+const HEALTH_FILE = process.env.PARROT_DATA_DIR ? join(process.env.PARROT_DATA_DIR, 'model-health.json') : null
+try { if (HEALTH_FILE) for (const [k, v] of Object.entries(JSON.parse(readFileSync(HEALTH_FILE, 'utf8')))) modelHealth.set(k, v) } catch { /* first run */ }
+function saveHealth() {
+  if (!HEALTH_FILE) return
+  try { writeFileSync(HEALTH_FILE, JSON.stringify(Object.fromEntries([...modelHealth].map(([k, v]) => [k, { ...v, raw: undefined }])))) } catch { /* read-only */ }
+}
+const RATE_ERROR = /\b429\b|too many requests|rate.?limit|usage limit|quota exceeded|try again later/i
+const healthFresh = h => h && Date.now() - h.at < (h.rate ? RATE_LIMIT_TTL_MS : MODEL_HEALTH_TTL_MS)
+const ACCESS_ERROR = /not supported when using|model_not_found|not_in_accessible_catalog|does not have access|not available on your|invalid model|unknown model|model .* (?:not found|does not exist)/i
+
+/** Pull the meaningful line out of CLI output (Codex prints a long header first). */
+function cliErrorSummary(error) {
+  const text = String(error || '')
+  const msg = text.match(/"message"\s*:\s*"([^"]+)"/)?.[1] || text.match(/^ERROR:?\s*(.+)$/m)?.[1] || text.trim().split('\n').filter(Boolean).at(-1) || ''
+  return msg.slice(0, 300)
+}
+
+function noteModelResult(provider, model, ok, error = '') {
+  const text = String(error)
+  modelHealth.set(`${provider}:${model || ''}`, { ok, at: Date.now(), error: ok ? '' : cliErrorSummary(error), raw: ok ? '' : text.slice(-1500), access: !ok && ACCESS_ERROR.test(text), rate: !ok && !ACCESS_ERROR.test(text) && RATE_ERROR.test(text) })
+  saveHealth()
+}
+
+function probeModel(provider, model) {
+  const key = `${provider}:${model || ''}`
+  if (probesInFlight.has(key)) return probesInFlight.get(key)
+  const p = runClaude('Reply with exactly the word OK and nothing else.', model)
+    .then(r => { noteModelResult(provider, model, r.ok, r.error); return modelHealth.get(key) })
+    .finally(() => probesInFlight.delete(key))
+  probesInFlight.set(key, p)
+  return p
+}
+
+/** Plain-language version of a CLI failure for the person practising. */
+function friendlyGradeError(provider, model, error) {
+  const plan = provider === 'openai' ? 'ChatGPT' : 'Claude'
+  if (ACCESS_ERROR.test(String(error))) return `${model || 'The default model'} isn't available on your ${plan} plan. Choose another model in Settings → AI Account.`
+  if (RATE_ERROR.test(String(error))) return `${plan} is limiting requests right now (too many requests). Wait a few minutes, then press Retry.`
+  return cliErrorSummary(error) || error
+}
+
 // ---- compact AI status for the always-visible status pill ----
 // Which provider marks answers, its default model (with a readable name) and
 // whether it is signed in. Cached briefly: each check spawns the provider CLI.
 let statusCache = null
 const STATUS_TTL_MS = 30000
+
+function prettyOpenAiModel(id) {
+  return String(id).split('-').map(w => /^gpt$/i.test(w) ? 'GPT' : w.charAt(0).toUpperCase() + w.slice(1)).join('-')
+}
 
 function prettyClaudeModel(id) {
   if (!id) return 'Claude (default model)'
@@ -269,7 +327,7 @@ function prettyClaudeModel(id) {
   return id
 }
 
-async function aiStatus() {
+async function signInStatus() {
   if (statusCache && Date.now() - statusCache.at < STATUS_TTL_MS) return statusCache.value
   redetectClaude()
   redetectCodex()
@@ -283,7 +341,7 @@ async function aiStatus() {
     } catch { /* catalog not cached yet */ }
     try {
       const id = /^\s*model\s*=\s*"([^"]+)"/m.exec(await readFile(join(home, 'config.toml'), 'utf8'))?.[1]
-      if (id) defaultModel = { id, label: models.find(m => m.id === id)?.label || id }
+      if (id) defaultModel = { id, label: models.find(m => m.id === id)?.label || prettyOpenAiModel(id) }
     } catch { /* no config: Codex picks its own default */ }
     if (!defaultModel) defaultModel = { id: '', label: 'ChatGPT (default model)' }
     if (!CODEX) reason = 'ChatGPT’s codex CLI is not installed'
@@ -305,9 +363,47 @@ async function aiStatus() {
       if (!online) reason = 'Not signed in to Claude'
     }
   }
-  const value = { provider, providerLabel: provider === 'openai' ? 'ChatGPT' : 'Claude', online, reason, defaultModel, models }
+  const value = { provider, providerLabel: provider === 'openai' ? 'ChatGPT' : 'Claude', signedIn: online, reason, defaultModel, models }
   statusCache = { at: Date.now(), value }
   return value
+}
+
+/**
+ * Status for the pill. `model` is the user's chosen grading model ('' = the
+ * provider default). Online only when signed in AND that model answered.
+ */
+async function aiStatus(model = '', { verify = true } = {}) {
+  const base = await signInStatus()
+  const effective = model || base.defaultModel?.id || ''
+  const label = (model ? base.models.find(m => m.id === model)?.label || (base.provider === 'openai' ? prettyOpenAiModel(model) : model) : base.defaultModel?.label) || base.defaultModel?.label
+  const availability = {}
+  for (const [key, h] of modelHealth) {
+    const [prov, id] = [key.slice(0, key.indexOf(':')), key.slice(key.indexOf(':') + 1)]
+    if (prov === base.provider && id && healthFresh(h)) availability[id] = h.ok ? 'ok' : h.access ? 'not-on-plan' : h.rate ? 'busy' : 'error'
+  }
+  let online = base.signedIn, reason = base.reason, checking = false
+  if (base.signedIn) {
+    const key = `${base.provider}:${effective}`
+    let h = modelHealth.get(key)
+    // Free check first: Codex keeps the account's own model catalog. A model
+    // missing from it is not on this plan — no need to spend a test request.
+    if (base.provider === 'openai' && effective && base.models.length && !base.models.some(m => m.id === effective)) {
+      h = { ok: false, access: true, rate: false, at: Date.now(), error: 'not in your ChatGPT model list' }
+    }
+    if (!healthFresh(h) && verify) h = await probeModel(base.provider, effective)
+    else if (!healthFresh(h)) h = null
+    if (!h) { checking = true; online = false; reason = 'Checking the model…' }
+    else if (!h.ok) {
+      online = false
+      reason = h.access
+        ? `${label} isn't available on your ${base.providerLabel} plan — choose another model in Settings`
+        : h.rate ? `${base.providerLabel} is limiting requests right now (too many requests) — try again in a few minutes`
+        : `${label} did not respond: ${h.error.replace(/\s+/g, ' ').slice(0, 140)}`
+    }
+    if (h) availability[effective || ''] = h.ok ? 'ok' : h.access ? 'not-on-plan' : h.rate ? 'busy' : 'error'
+  }
+  const busy = !!(base.signedIn && modelHealth.get(`${base.provider}:${effective}`)?.rate && healthFresh(modelHealth.get(`${base.provider}:${effective}`)))
+  return { ...base, model: effective, modelLabel: label, online, checking, busy, reason, availability }
 }
 
 function which(cmd) {
@@ -439,7 +535,10 @@ function makeHandler(distDir) {
 
   if (url.pathname === '/api/status') {
     if (url.searchParams.has('refresh')) statusCache = null
-    sendJson(res, 200, { ok: true, ...(await aiStatus()) })
+    const model = url.searchParams.get('model') || ''
+    if (model && !/^[a-z0-9._-]+$/i.test(model)) { sendJson(res, 400, { ok: false, error: 'invalid model' }); return }
+    if (url.searchParams.has('recheck')) modelHealth.delete(`${account.provider}:${model || (await signInStatus()).defaultModel?.id || ''}`)
+    sendJson(res, 200, { ok: true, ...(await aiStatus(model, { verify: !url.searchParams.has('noverify') })) })
     return
   }
 
@@ -531,6 +630,13 @@ function makeHandler(distDir) {
       if (account.provider === 'openai' && !CODEX) { sendJson(res, 503, { ok: false, error: 'OpenAI codex CLI not found — install Codex and sign in with ChatGPT' }); return }
       const model = body.models?.[account.provider] ?? body.model
       const result = await runClaude(body.prompt, model)
+      const effective = model || (await signInStatus()).defaultModel?.id || ''
+      noteModelResult(account.provider, effective, result.ok, result.error)
+      if (!result.ok) {
+        const label = (await signInStatus()).models.find(m => m.id === effective)?.label || effective
+        result.error = friendlyGradeError(account.provider, label, result.error)
+      }
+      result.model = effective
       sendJson(res, result.ok ? 200 : 502, result)
     })
     return

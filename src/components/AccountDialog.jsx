@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { announceAiChange } from './AiStatus.jsx'
+import { announceAiChange, fetchAiStatus } from './AiStatus.jsx'
 import { getAccount, accountAction } from '../lib/ai.js'
 import { getSettings, saveSettings } from '../lib/storage.js'
 
@@ -44,6 +44,18 @@ export default function AccountDialog({ onClose }) {
   const provOpenai = st?.providers?.openai
   const openaiAccount = st?.openaiAccount
   const selectedModel = gradingModels[st?.provider] || ''
+  // which models really work on this plan (from probes and real grading)
+  const [avail, setAvail] = useState({ map: {}, current: null, def: null })
+  const checkModel = async (recheck = false) => {
+    setAvail(a => ({ ...a, current: { checking: true } }))
+    try {
+      const j = await fetchAiStatus({ verify: true, recheck })
+      setAvail({ map: j.availability || {}, def: j.defaultModel || null, current: { online: j.online, busy: j.busy, reason: j.reason, label: j.modelLabel } })
+    } catch { setAvail(a => ({ ...a, current: null })) }
+    announceAiChange()
+  }
+  useEffect(() => { if (st?.provider && st.providers?.[st.provider]?.available) checkModel() }, [st?.provider, selectedModel]) // eslint-disable-line
+  const mark = id => avail.map[id] === 'ok' ? ' ✓ works' : avail.map[id] === 'not-on-plan' ? ' — not on your plan' : avail.map[id] === 'busy' ? ' — busy, try later' : avail.map[id] === 'error' ? ' — not responding' : ''
   const modelOptions = st?.models?.[st?.provider] || []
 
   return (
@@ -91,11 +103,17 @@ export default function AccountDialog({ onClose }) {
                 saveSettings({ gradingModels: next })
                 announceAiChange()
               }}>
-                <option value="">Automatic (CLI default)</option>
-                {selectedModel && !modelOptions.some(m => m.id === selectedModel) && <option value={selectedModel}>{selectedModel}</option>}
-                {modelOptions.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}
+                <option value="">{avail.def?.label ? `Automatic — ${avail.def.label}${mark(avail.def.id)}` : 'Automatic (CLI default)'}</option>
+                {selectedModel && !modelOptions.some(m => m.id === selectedModel) && <option value={selectedModel}>{selectedModel}{mark(selectedModel)}</option>}
+                {modelOptions.map(m => <option key={m.id} value={m.id}>{m.label}{mark(m.id)}</option>)}
               </select>
-              <p className="mt-1 text-xs text-neutral-500">Saved separately for Claude and ChatGPT. Model access depends on your subscription.</p>
+              {avail.current && (
+                <div data-testid="model-check" className={`mt-2 flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs font-bold ${avail.current.checking ? 'bg-neutral-100 text-neutral-500' : avail.current.online ? 'bg-[#d7ffb8] text-[#3f8f00]' : avail.current.busy ? 'bg-amber-50 text-amber-700' : 'bg-red-50 text-red-600'}`}>
+                  <span>{avail.current.checking ? 'Checking this model with a one-word test…' : avail.current.online ? `✓ ${avail.current.label} works with your plan` : `✗ ${avail.current.reason}`}</span>
+                  {!avail.current.checking && <button className="underline cursor-pointer" onClick={() => checkModel(true)}>Check again</button>}
+                </div>
+              )}
+              <p className="mt-1 text-xs text-neutral-500">Saved separately for Claude and ChatGPT. Model access depends on your subscription; each choice is checked with a tiny test request.</p>
             </div>
 
             {/* Claude CLI not found → let the user point us at it manually */}

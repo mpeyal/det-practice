@@ -421,3 +421,34 @@ Clicking opens Settings with the AI Account dialog open (`Settings openAccount`)
 - Full exhaustive run on installed 1.6.3: 1,160/1,160 attempts, 0 failures, 0
   renderer errors (`docs/gpn/all-samples-report.json`). A first attempt stopped at
   ~520 with the test window destroyed and no app error; it did not recur.
+
+## Truthful "online" = the model really answers — 1.6.5 (2026-11-30, installed)
+
+User spotted that the pill said "GPT-6-Astra online" although their plan has no
+Astra. Verified with real requests: Codex rejects `gpt-6-astra` ("not supported when
+using Codex with a ChatGPT account", `model_not_in_accessible_catalog`). On this
+account only **GPT-6-Luna, GPT-5.6-Terra, GPT-5.6-Luna** work; Astra, GPT-6-Sol,
+GPT-5.6-Sol, GPT-5.5 do not. `~/.codex/config.toml` still sets `model =
+"gpt-6-astra"`, so with "Automatic" selected **AI marking was failing**. Codex's
+`models_cache.json` was stale (listed 7 models) until a run refreshed it to the
+account's real catalog. The user must choose a working model in Settings → AI
+Account (we did not change their settings or Codex config).
+
+- `server/server.mjs`: per-model health (`modelHealth`, saved to
+  `<userData>/model-health.json` via `PARROT_DATA_DIR` set in `electron/main.cjs`).
+  Online = signed in AND the effective model works. Free check first: a ChatGPT model
+  missing from the account catalog is "not on your plan" without any request.
+  Otherwise one probe ("Reply OK") per model per 24 h; real `/api/grade` results
+  update health for free. 429/rate limits are "busy" (amber, retried after 5 min),
+  not "broken". Grading errors are turned into plain messages
+  (`friendlyGradeError`), and the CLI error summary uses the meaningful last line.
+- Cost note: one Codex probe used ~19k tokens (Codex agent instructions). Probing
+  ~15 times in a few minutes triggered 429 Too Many Requests. Keep probes rare.
+- `/api/status?model=<id>[&noverify][&recheck][&refresh]` → adds `model`,
+  `modelLabel`, `online`, `checking`, `busy`, `availability{id: ok|not-on-plan|busy|
+  error}`. Pill states: online (green), checking (pulsing), busy (amber), offline
+  (gray). AccountDialog marks each model "✓ works" / "— not on your plan", names the
+  real default in "Automatic — …", and shows a check result with "Check again".
+- `scripts/ai-status-check.cjs` makes **no real requests** by default (simulated
+  busy / not-on-plan / signed-out). `REAL_PROBE=1` adds the real GPT-6-Luna check
+  (~1 request).
