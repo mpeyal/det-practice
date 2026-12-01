@@ -47,3 +47,25 @@ export function assembleGpnPractice(type, questionNo, followUpIndex = 0) {
     title: `GPN · ${section.label} · Question ${questionNo}${suffix}`,
   }
 }
+
+/**
+ * Continuous run: every question from startNo to the end of the section, one
+ * after another. Each item keeps its own per-question title and number so
+ * progress is saved question by question.
+ */
+export function assembleGpnRun(type, startNo, followUpIndex = 0) {
+  const section = gpnSection(type)
+  const items = []
+  for (let n = startNo; n <= section.count; n++) {
+    const one = assembleGpnPractice(type, n, followUpIndex)
+    items.push({ ...one.items[0], gpnNumber: n, gpnTitle: one.title })
+  }
+  return items
+}
+
+/** History title for a finished run, e.g. "GPN · Read and Select · Questions 12–40". */
+export function gpnRunTitle(type, items) {
+  const label = gpnSection(type).label
+  const first = items[0]?.gpnNumber, last = items.at(-1)?.gpnNumber
+  return first === last ? `GPN · ${label} · Questions ${first}` : `GPN · ${label} · Questions ${first}–${last}`
+}

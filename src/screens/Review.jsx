@@ -31,12 +31,52 @@ function SubBar({ label, score }) {
 }
 
 /**
+ * Continuous GPN runs: one box per question number, green = right, red = wrong,
+ * blue = writing/speaking (graded below). Tap a box to jump to its review.
+ */
+function RightWrong({ graded, subjectiveScores, onContinue, continueLabel }) {
+  const rows = graded.filter(({ item }) => item.gpnNumber != null)
+  if (!rows.length) return null
+  const status = ({ item, grade }) => grade.subjective
+    ? (subjectiveScores[item.id] == null ? 'pending' : 'graded')
+    : grade.score >= 0.85 ? 'right' : 'wrong'
+  const right = rows.filter(r => status(r) === 'right').length
+  const wrong = rows.filter(r => status(r) === 'wrong').length
+  const graded2 = rows.filter(r => status(r) === 'graded').length
+  const pending = rows.filter(r => status(r) === 'pending').length
+  const color = { right: 'border-[#58cc02] bg-[#efffe3] text-[#3f9a00]', wrong: 'border-[#ff4b4b] bg-[#ffdfe0] text-[#d33131]', pending: 'border-neutral-300 bg-white text-neutral-500', graded: 'border-[#1cb0f6] bg-[#ddf4ff] text-[#1899d6]' }
+  return (
+    <div className="card mb-6" data-testid="right-wrong">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-lg font-black">Right or wrong</h2>
+        <div className="flex flex-wrap gap-2 text-sm font-black">
+          <span className="rounded-full bg-[#d7ffb8] px-3 py-1 text-[#3f8f00]">✓ {right} right</span>
+          <span className="rounded-full bg-[#ffdfe0] px-3 py-1 text-[#d33131]">✗ {wrong} wrong</span>
+          {graded2 > 0 && <span className="rounded-full bg-[#ddf4ff] px-3 py-1 text-[#1899d6]">{graded2} graded</span>}
+          {pending > 0 && <span className="rounded-full bg-neutral-100 px-3 py-1 text-neutral-500">{pending} to grade below</span>}
+        </div>
+      </div>
+      <div className="mt-3 grid gap-1" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(2.4rem, 1fr))' }}>
+        {rows.map(r => {
+          const st = status(r)
+          return <button key={r.item.id} data-result={st} title={`Question ${r.item.gpnNumber}: ${st === 'pending' ? 'needs grading' : st === 'graded' ? `graded ${Math.round(subjectiveScores[r.item.id] * 100)}%` : st}`}
+            className={`h-8 rounded-md border-2 text-xs font-black tabular-nums ${color[st]}`}
+            onClick={() => document.getElementById(`rv-${r.item.id}`)?.scrollIntoView({ behavior: 'smooth' })}>{r.item.gpnNumber}</button>
+        })}
+      </div>
+      <p className="mt-2 text-xs font-semibold text-neutral-400">Tap a number to see its answer below. Your progress is saved{onContinue ? ' — continue from the next question whenever you like' : ''}.</p>
+      {onContinue && <button className="btn mt-3" onClick={onContinue}>{continueLabel}</button>}
+    </div>
+  )
+}
+
+/**
  * Review screen shown after every exam or practice set:
  * estimated score + subscores, per-item breakdown with answers/keys/
  * explanations, AI/self grading for writing & speaking, and a
  * "What to study" summary grouped by skill theme.
  */
-export default function Review({ title, items: originalItems, responses: originalResponses, onHome, history = false, savedSubjectiveScores, savedSubjectiveResults, attemptId: savedId, returnLabel = 'Done — back to home' }) {
+export default function Review({ title, items: originalItems, responses: originalResponses, onHome, history = false, savedSubjectiveScores, savedSubjectiveResults, attemptId: savedId, returnLabel = 'Done — back to home', onContinue, continueLabel }) {
   const { items, responses } = useMemo(() => expandListeningSummaries(originalItems, originalResponses), [originalItems, originalResponses])
   const [subjectiveScores, setSubjectiveScores] = useState(savedSubjectiveScores || {})
   // full AI feedback objects per item, so history can re-show the details
@@ -107,6 +147,8 @@ export default function Review({ title, items: originalItems, responses: origina
         </div>
       </div>
 
+      <RightWrong graded={results.graded} subjectiveScores={subjectiveScores} onContinue={onContinue} continueLabel={continueLabel} />
+
       {/* what to study */}
       {weak.length > 0 && (
         <div className="card mb-6">
@@ -130,7 +172,7 @@ export default function Review({ title, items: originalItems, responses: origina
       <h2 className="mb-3 text-lg font-black">Question review</h2>
       <div className="space-y-4">
         {results.graded.map(({ item, response, grade }, idx) => (
-          <div key={item.id} className="card">
+          <div key={item.id} id={`rv-${item.id}`} className="card scroll-mt-4">
             <div className="mb-2 flex items-center justify-between gap-2">
               <div className="font-extrabold">
                 <span className="mr-2 text-neutral-300">#{idx + 1}</span>
@@ -178,8 +220,9 @@ export default function Review({ title, items: originalItems, responses: origina
         ))}
       </div>
 
-      <div className="mt-8 text-center">
-        <button className="btn" onClick={onHome}>{returnLabel}</button>
+      <div className="mt-8 flex flex-wrap justify-center gap-3">
+        {onContinue && <button className="btn" onClick={onContinue}>{continueLabel}</button>}
+        <button className={onContinue ? 'btn-ghost' : 'btn'} onClick={onHome}>{returnLabel}</button>
       </div>
     </div>
   )

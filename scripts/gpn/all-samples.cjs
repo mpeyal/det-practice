@@ -33,13 +33,13 @@ app.whenReady().then(async()=>{
   if(subjective||summary)await contains('Estimated practice grade');
   if(!subjective)await contains('Nice!');
   if(summary)await contains('Summary feedback');
-  await click('See summary');await contains('Done — back to GPN practice');
+  await run(`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='See summary'||b.textContent.startsWith('Finish & see results')).click()`);await pause(160);await contains('Done — back to GPN practice');
   const h=await run(`JSON.parse(localStorage.getItem('det.history')||'[]')[0]`);if(!h?.title?.startsWith('GPN ·'))throw Error('History not saved');
   await click('Done — back to GPN practice');
  };
  const banks=[['readComplete','Read and Complete'],['readSelect','Read and Select'],['fillBlanks','Fill in the Blanks'],['listenType','Listen and Type'],['readAloud','Read Aloud'],['interactiveReading','Interactive Reading'],['interactiveListening','Interactive Listening'],['photos','Write About the Photo'],['speakingPhotos','Speak About the Photo'],['interactiveWriting','Interactive Writing'],['readThenSpeak','Read Then Speak'],['listenThenSpeak','Listen Then Speak'],['writingSample','Writing Sample'],['speakingSample','Speaking Sample']];
  try{
-  await win.loadURL(`http://localhost:${port}`);await contains('GPN DET Sample');await section('GPN DET Sample');await click('Untimed practice');
+  await win.loadURL(`http://localhost:${port}`);await run("localStorage.setItem('det.settings',JSON.stringify({...JSON.parse(localStorage.getItem('det.settings')||'{}'),gpnCheckEach:true}));undefined");await win.webContents.reload();await pause(600);await contains('GPN DET Sample');await section('GPN DET Sample');await click('Untimed practice');
   for(const [bank,title] of banks){
    await section(title);
    for(const p of data[bank])for(let f=0;f<(bank==='interactiveWriting'?3:1);f++){

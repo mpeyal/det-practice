@@ -55,7 +55,8 @@ are accessible in the bundled PDF. Printed page = physical page minus four.
 
 - `src/screens/GpnLobby.jsx`: all 14 active sections, timed/untimed choice.
 - `src/screens/GpnSets.jsx`: original question numbers, RC titles, number/title
-  search, 50 per page, completion checks, IW follow-up selector and scored examples.
+  search, all questions on one screen, right/wrong/next marks, Continue button,
+  IW follow-up selector and scored examples (see 1.6.2/1.6.3 sections below).
 - `src/screens/GpnBooklet.jsx`: PDF viewer opens at each section's physical page.
 - `src/lib/gpnPractice.js`: GPN-only single-question assembly; original IDs/numbers.
   No normal banks are imported here. Follow-up variants have distinct IDs/titles.
@@ -360,3 +361,33 @@ turn; the existing installed copy can use its update check to find 1.6.1.
 - Checks: `npx electron scripts/gpn/progress-check.cjs` (grid, migration, >40 solved
   across reload, both resets, cancel) and `scripts/gpn/ui-smoke.cjs` — both PASS.
   Universal build installed; strict codesign passed; installed HTML matches dist.
+
+## Continuous practice with resume — 1.6.3 (2026-11-30, installed)
+
+User feedback: answering one question, checking, going back and starting the next
+was boring (especially Read and Select's 500). GPN sections now run **continuously**:
+
+- `GpnSets.jsx`: "▶ Continue from Question N" (saved resume point, else first
+  untried), "Start again from 1", ✓ right / ✗ wrong / not-tried counts, grid boxes
+  green (right) / red (wrong) / blue (writing-speaking done) with a ring on the next
+  question; tap any number to start there. `data-status` = right|wrong|done|new.
+  Checkbox "Show the answer after each question" (`settings.gpnCheckEach`, default
+  **off**) restores the per-question answer screen inside the run.
+- `assembleGpnRun(type, startNo, followUp)` in `gpnPractice.js` builds startNo→end;
+  each item keeps `gpnNumber` and its original per-question `gpnTitle`.
+- `PracticeRunner` `continuous` mode: answer → next immediately; "Finish & see
+  results (n)" or ✕ ends the run with only answered items (✕ with none answered just
+  leaves). A 300 ms guard stops a double key press answering the next question.
+- Each answer is saved at once (`recordQuestionResult` → `det.progress[title]` with
+  `correct`; `setResume` → `det.resume[type]`), so closing the app mid-run keeps
+  marks and the resume point. Run attempts are titled
+  `GPN · <Section> · Questions a–b` and kept in history but not counted as solved.
+- `Review.jsx` "Right or wrong" card: counts plus per-number boxes (tap scrolls to
+  that review); writing/speaking show "to grade below"/"graded", never "wrong".
+  "▶ Continue from Question N" appears on results when questions remain.
+- Settings "Clear progress & start fresh" also clears resume points.
+- Tests: `progress-check.cjs` covers the continuous flow end-to-end (Read and Select,
+  Fill in the Blanks, Write About the Photo). Older UI scripts set `gpnCheckEach` so
+  they still exercise per-question answer screens, and accept "Finish & see results"
+  where they used "See summary". ui-smoke, timers-and-recovery, grading-recovery,
+  voice-ui-check and progress-check PASS.

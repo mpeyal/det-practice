@@ -1,6 +1,6 @@
 {
-  "date": "2026-09-24T02:28:18.669Z",
-  "clock": "countdown intervals accelerated 100x; original smoke separately used real 20 seconds",
+  "date": "2026-12-01T03:22:25.893Z",
+  "mode": "controlled API-key requests: first failure, successful retry",
   "passed": [
     "API-key grading failure and successful Retry"
   ]

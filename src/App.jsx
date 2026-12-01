@@ -11,6 +11,8 @@ import PracticeRunner from './screens/PracticeRunner.jsx'
 import Review from './screens/Review.jsx'
 import Settings from './screens/Settings.jsx'
 import { assembleExam, assemblePractice, assembleSkillPractice, TYPE_LABELS } from './lib/exam.js'
+import { assembleGpnRun, gpnRunTitle, gpnSection } from './lib/gpnPractice.js'
+import { recordQuestionResult, setResume } from './lib/storage.js'
 
 /**
  * Tiny state-machine router (no URL routing — keeps the app working
@@ -42,13 +44,30 @@ export default function App() {
       break
     case 'gpn-practice': {
       const returnTo = { name: 'gpn-section', type: screen.type, timed: screen.timed }
+      if (screen.startNo && !screen.items) {
+        // continuous run: build once and keep it in state so re-renders don't rebuild
+        setScreen({ ...screen, items: assembleGpnRun(screen.type, screen.startNo, screen.followUp || 0) })
+        break
+      }
+      const count = gpnSection(screen.type).count
       content = (
         <PracticeRunner
-          title={screen.title}
+          key={`${screen.type}:${screen.startNo}:${screen.runId || ''}`}
+          title={screen.startNo ? gpnSection(screen.type).label : screen.title}
           items={screen.items}
           timed={screen.timed}
+          continuous={!!screen.startNo}
+          checkEach={!!screen.checkEach}
+          onAnswered={screen.startNo ? (item, grade) => {
+            recordQuestionResult(item.gpnTitle, grade.subjective ? null : grade.score)
+            setResume(screen.type, item.gpnNumber + 1)
+          } : undefined}
           onQuit={() => go(returnTo)}
-          onFinishAll={(items, responses, subjectiveScores, subjectiveResults) => go({ name: 'review', title: screen.title, items, responses, subjectiveScores, subjectiveResults, returnTo })}
+          onFinishAll={(items, responses, subjectiveScores, subjectiveResults) => {
+            const last = items.at(-1)?.gpnNumber
+            const next = screen.startNo && last < count ? { ...screen, items: undefined, startNo: last + 1, runId: Date.now() } : null
+            go({ name: 'review', title: screen.startNo ? gpnRunTitle(screen.type, items) : screen.title, items, responses, subjectiveScores, subjectiveResults, returnTo, next })
+          }}
         />
       )
       break
@@ -105,6 +124,8 @@ export default function App() {
           savedSubjectiveResults={h ? h.subjectiveResults : screen.subjectiveResults}
           onHome={() => go(screen.returnTo || { name: 'home' })}
           returnLabel={screen.returnTo ? 'Done — back to GPN practice' : undefined}
+          onContinue={screen.next ? () => go(screen.next) : undefined}
+          continueLabel={screen.next ? `▶ Continue from Question ${screen.next.startNo}` : undefined}
         />
       )
       break

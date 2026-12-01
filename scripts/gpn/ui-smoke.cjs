@@ -12,10 +12,10 @@ app.whenReady().then(async()=>{
  const question=async n=>{await run(`document.querySelector('button[data-question="${n}"]').click()`);await pause(200)};
  const choice=async answer=>{await run(`[...document.querySelectorAll('button.choice')].find(b=>b.textContent.endsWith(${js(answer)})).click()`);await pause(60)};
  const type=async(selector,value)=>{await run(`(()=>{const e=document.querySelector(${js(selector)});Object.getOwnPropertyDescriptor(Object.getPrototypeOf(e),'value').set.call(e,${js(value)});e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}))})()`);await pause(50)};
- const quit=async()=>{await click('✕');await click('← GPN sections')};
- const finish=async()=>{await click('See summary');await contains('Done — back to GPN practice');await click('Done — back to GPN practice');await click('← GPN sections')};
+ const quit=async()=>{await click('✕');if(await run(`document.body.textContent.includes('Right or wrong')`))await click('Done — back to GPN practice');await click('← GPN sections')};
+ const finish=async()=>{await run(`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='See summary'||b.textContent.startsWith('Finish & see results')).click()`);await pause(160);await contains('Done — back to GPN practice');await click('Done — back to GPN practice');await click('← GPN sections')};
  try{
-  await win.loadFile(path.join(root,'dist/index.html'));await pause(500);await section('GPN DET Sample');await contains('1,080');
+  await win.loadFile(path.join(root,'dist/index.html'));await run("localStorage.setItem('det.settings',JSON.stringify({...JSON.parse(localStorage.getItem('det.settings')||'{}'),gpnCheckEach:true}));undefined");await win.webContents.reload();await pause(600);await pause(500);await section('GPN DET Sample');await contains('1,080');
   if(await run(`document.querySelectorAll('h2').length`)!==14)throw Error('Section count');await click('Untimed practice');
   await section('Read and Complete');if(!await run(`document.querySelector('button[data-question="1"]')?.title.includes('A Gentle Touch, A Powerful Impact')&&!!document.querySelector('button[data-question="40"]')&&!document.body.textContent.includes('Next page')`))throw Error('Read and Complete grid');
   fs.writeFileSync('/private/tmp/gpn-full-picker.png',(await win.webContents.capturePage()).toPNG());await question(1);

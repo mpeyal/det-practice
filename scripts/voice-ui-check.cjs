@@ -15,7 +15,7 @@ app.whenReady().then(async()=>{
  const wait=async(code,note,timeout=10000)=>{const end=Date.now()+timeout;while(Date.now()<end){if(await run(code))return;await pause(30)}throw Error(note)};
  const click=async text=>{await run(`(()=>{const b=[...document.querySelectorAll('button')].find(b=>b.textContent.trim()===${js(text)});if(!b||b.disabled)throw Error('Unavailable '+${js(text)});b.click()})()`);await pause(50)};
  try{
-  await win.loadURL(`http://localhost:${port}`);await wait(`document.body.textContent.includes('GPN DET Sample')`,'App did not load');
+  await win.loadURL(`http://localhost:${port}`);await run("localStorage.setItem('det.settings',JSON.stringify({...JSON.parse(localStorage.getItem('det.settings')||'{}'),gpnCheckEach:true}));undefined");await win.webContents.reload();await pause(600);await wait(`document.body.textContent.includes('GPN DET Sample')`,'App did not load');
   await run(`window.voiceClips=[];window.Audio=class extends Audio{constructor(src){super(src);window.voiceClips.push(this)}};undefined`);
   await click('⚙️ Settings');
   for(const [gender,key] of [['female','4d69cc00'],['male','28654f5f']]){

@@ -30,8 +30,10 @@ function LevelBadge({ item }) {
  * Section Practice runner: same question components, but with a timed/untimed
  * toggle honored, and immediate correct-answer feedback after every item.
  */
-export default function PracticeRunner({ title, items, timed, onFinishAll, onQuit }) {
+export default function PracticeRunner({ title, items, timed, onFinishAll, onQuit, continuous = false, checkEach = true, onAnswered }) {
   const [index, setIndex] = useState(0)
+  const [answered, setAnswered] = useState(0)
+  const shownAt = useRef(Date.now())
   const [feedback, setFeedback] = useState(null) // { grade, response }
   const [selfScore, setSelfScore] = useState(null)
   const responsesRef = useRef({})
@@ -43,15 +45,34 @@ export default function PracticeRunner({ title, items, timed, onFinishAll, onQui
   useEffect(() => { prepareTts().catch(() => {}) }, [])
 
   const item = items[index]
+  useEffect(() => { shownAt.current = Date.now() }, [index])
+
+  // Continuous runs end early whenever the user wants: results cover only the
+  // questions actually answered.
+  const finishNow = () => {
+    stopSpeaking()
+    const done = items.filter(i => i.id in responsesRef.current)
+    if (!done.length) return onQuit()
+    onFinishAll(done, responsesRef.current, selfScoresRef.current, resultsRef.current)
+  }
 
   const handleComplete = (response) => {
     // double-submit guard (timer expiry + manual Next can fire together)
     if (item.id in responsesRef.current) return
+    // a double key press must not also answer the question that replaced it
+    if (continuous && !checkEach && Date.now() - shownAt.current < 300) return
     stopSpeaking()
     responsesRef.current[item.id] = response
     let grade
     try { grade = gradeItem(item, response) }
     catch (e) { console.error('grading failed', e); grade = { score: 0, correct: false, detail: [], studyTags: [], explanation: 'This item could not be graded.' } }
+    setAnswered(n => n + 1)
+    onAnswered?.(item, grade, response)
+    if (continuous && !checkEach) {
+      if (index + 1 >= items.length) onFinishAll(items, responsesRef.current, selfScoresRef.current, resultsRef.current)
+      else setIndex(i => i + 1)
+      return
+    }
     setFeedback({ grade, response })
   }
 
@@ -70,12 +91,17 @@ export default function PracticeRunner({ title, items, timed, onFinishAll, onQui
 
   return (
     <div className={`pb-16 ${item.source === 'gpn' ? 'gpn-practice' : ''}`}>
-      <ProgressHeader index={index + (feedback ? 1 : 0)} total={items.length} onQuit={onQuit} title={`${title} · ${index + 1}/${items.length}`} />
+      <ProgressHeader index={index + (feedback ? 1 : 0)} total={items.length} onQuit={continuous ? finishNow : onQuit}
+        title={continuous ? `${title} · Question ${item.gpnNumber} · ${answered} answered` : `${title} · ${index + 1}/${items.length}`} />
 
       {!feedback ? (
         <>
           <LevelBadge item={item} />
           <Q key={item.id} item={item} timed={timed} onComplete={handleComplete} />
+          {continuous && <div className="mx-auto mt-4 flex w-full max-w-3xl items-center justify-between gap-3">
+            <span className="text-xs font-semibold text-neutral-400">Saved after every answer. Stop any time and continue later.</span>
+            <button className="btn-ghost text-sm" onClick={finishNow}>{answered ? `Finish & see results (${answered})` : 'Stop'}</button>
+          </div>}
         </>
       ) : (
         <div className="mx-auto w-full max-w-3xl">
@@ -112,6 +138,7 @@ export default function PracticeRunner({ title, items, timed, onFinishAll, onQui
               <h2 className="mb-3 font-black">Summary feedback</h2>
               <SubjectiveReview key={`${item.id}:summary`} item={listeningSummaryItem(item)} response={{ text: feedback.response.summary }} onScore={f => { selfScoresRef.current[`${item.id}:summary`] = f }} onResult={r => { resultsRef.current[`${item.id}:summary`] = r }} />
             </div>}
+            {continuous && index + 1 < items.length && <button className="btn-ghost mr-3" onClick={finishNow}>Finish & see results ({answered})</button>}
             <button className="btn" onClick={next}>{index + 1 >= items.length ? 'See summary' : 'Next'}</button>
           </div>
         </div>
