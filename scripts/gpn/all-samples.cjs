@@ -45,7 +45,7 @@ app.whenReady().then(async()=>{
    for(const p of data[bank])for(let f=0;f<(bank==='interactiveWriting'?3:1);f++){
     current=`${title} ${p.number}${bank==='interactiveWriting'?` follow-up ${f+1}`:''}`;
     await type('input[aria-label="Find question number or title"]',String(p.number));if(bank==='interactiveWriting')await type('select',String(f));
-    await run(`[...document.querySelectorAll('button')].find(b=>b.firstElementChild?.textContent.replace(' ✓','')===${js('Question '+p.number)}).click()`);await pause(15);
+    await run(`document.querySelector('button[data-question="${p.number}"]').click()`);await pause(15);
     await contains(`Question ${p.number}`);
     let subjective=false,summary=false;
     if(bank==='readComplete'){await contains(p.topic);await letters(p.parts.filter(x=>x.type==='gap').map(x=>x.missing).join(''));await click('Next')}

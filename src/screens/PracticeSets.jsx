@@ -1,7 +1,7 @@
 import React from 'react'
 import { PRACTICE_SET_COUNT, TYPE_LABELS } from '../lib/exam.js'
 import { LEVEL_META, levelForSet } from '../lib/difficulty.js'
-import { getHistory } from '../lib/storage.js'
+import { getCompletedTitles } from '../lib/storage.js'
 
 const cap = s => s[0].toUpperCase() + s.slice(1)
 
@@ -13,8 +13,7 @@ const cap = s => s[0].toUpperCase() + s.slice(1)
 export default function PracticeSets({ go, type, skill, timed }) {
   const label = skill ? `${cap(skill)} practice` : TYPE_LABELS[type]
   const done = new Set(
-    getHistory()
-      .map(h => h.title || '')
+    [...getCompletedTitles()]
       .filter(t => t.startsWith(`${label} · Set #`))
       .map(t => parseInt(t.match(/Set #(\d+)/)?.[1], 10))
       .filter(Number.isFinite)

@@ -342,3 +342,21 @@ passed; no Windows installation was run from this Mac. Details are in
 `docs/releases/v1.6.1-verification.json`. Public latest-release API confirms both
 installers and checksums. No local app replacement was requested in this release
 turn; the existing installed copy can use its update check to find 1.6.1.
+
+## One-screen question grid and saved progress — 1.6.2 (2026-11-30, installed)
+
+- User feedback: paging through GPN question lists ("1 / 10" for Read and Select's
+  500 samples) annoyed people. `src/screens/GpnSets.jsx` now shows **every question
+  on one page** as small numbered boxes (no Previous/Next). Titles are in each box's
+  tooltip/aria-label; search still filters by number or title. Boxes carry
+  `data-question="<n>"`; UI test scripts select questions with that attribute.
+- Everything solved is saved on the device. `det.history` still keeps the latest 40
+  full attempts for reopening; a new uncapped `det.progress` map
+  (`{title: {best, last, date}}`) drives the ✓/green solved marks and is seeded once
+  from older history so existing marks carry over (`src/lib/storage.js`).
+- Settings → **Saved progress** shows solved/result counts with "Clear progress &
+  start fresh" (keeps settings) and "Reset everything (incl. settings)" (also removes
+  settings, API key and model cache). Both confirm first.
+- Checks: `npx electron scripts/gpn/progress-check.cjs` (grid, migration, >40 solved
+  across reload, both resets, cancel) and `scripts/gpn/ui-smoke.cjs` — both PASS.
+  Universal build installed; strict codesign passed; installed HTML matches dist.

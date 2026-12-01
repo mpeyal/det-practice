@@ -9,7 +9,7 @@ app.whenReady().then(async()=>{
  const click=async text=>{await run(`(()=>{const b=[...document.querySelectorAll('button')].find(b=>b.textContent.trim()===${js(text)});if(!b)throw Error('Missing button '+${js(text)});if(b.disabled)throw Error('Disabled '+${js(text)});b.click()})()`);await pause(160)};
  const contains=async text=>{for(let i=0;i<20;i++){if(await run(`document.body.textContent.includes(${js(text)})`))return;await pause(150)}throw Error('Missing text '+text)};
  const section=async title=>{await run(`[...document.querySelectorAll('button')].find(b=>b.querySelector('h2')?.textContent===${js(title)}).click()`);await pause(150)};
- const question=async n=>{await run(`[...document.querySelectorAll('button')].find(b=>b.firstElementChild?.textContent.replace(' ✓','')===${js('Question '+n)}).click()`);await pause(200)};
+ const question=async n=>{await run(`document.querySelector('button[data-question="${n}"]').click()`);await pause(200)};
  const choice=async answer=>{await run(`[...document.querySelectorAll('button.choice')].find(b=>b.textContent.endsWith(${js(answer)})).click()`);await pause(60)};
  const type=async(selector,value)=>{await run(`(()=>{const e=document.querySelector(${js(selector)});Object.getOwnPropertyDescriptor(Object.getPrototypeOf(e),'value').set.call(e,${js(value)});e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}))})()`);await pause(50)};
  const quit=async()=>{await click('✕');await click('← GPN sections')};
@@ -17,20 +17,20 @@ app.whenReady().then(async()=>{
  try{
   await win.loadFile(path.join(root,'dist/index.html'));await pause(500);await section('GPN DET Sample');await contains('1,080');
   if(await run(`document.querySelectorAll('h2').length`)!==14)throw Error('Section count');await click('Untimed practice');
-  await section('Read and Complete');await contains('A Gentle Touch, A Powerful Impact');await contains('Question 40');
+  await section('Read and Complete');if(!await run(`document.querySelector('button[data-question="1"]')?.title.includes('A Gentle Touch, A Powerful Impact')&&!!document.querySelector('button[data-question="40"]')&&!document.body.textContent.includes('Next page')`))throw Error('Read and Complete grid');
   fs.writeFileSync('/private/tmp/gpn-full-picker.png',(await win.webContents.capturePage()).toPNG());await question(1);
   await contains('1) A Gentle Touch, A Powerful Impact');
   const letters=data.readComplete[0].parts.filter(p=>p.type==='gap').map(p=>p.missing).join('');
   if(await run(`document.querySelectorAll('input.gapbox').length`)!==letters.length)throw Error('RC masks');
   for(let i=0;i<letters.length;i++){await run(`(()=>{const e=document.querySelectorAll('input.gapbox')[${i}];Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,${js(letters[i])});e.dispatchEvent(new Event('input',{bubbles:true}))})()`)}
   await click('Next');await contains('Nice!');await finish();
-  await section('Read and Select');for(let i=0;i<9;i++)await click('Next page');await question(500);await contains(data.readSelect[499].word);await click('Yes 1');await contains('Nice!');await finish();
-  await section('Fill in the Blanks');await click('Next page');await question(60);await contains('author’s');await click('Next');await contains('ingenuity');await finish();
+  await section('Read and Select');await question(500);await contains(data.readSelect[499].word);await click('Yes 1');await contains('Nice!');await finish();
+  await section('Fill in the Blanks');await question(60);await contains('author’s');await click('Next');await contains('ingenuity');await finish();
   await section('Listen and Type');await question(1);await contains('Original booklet QR recording');await pause(300);
   await run(`(async()=>{const a=document.querySelector('audio');if(!a.src.endsWith('listenType-1.mp3'))throw Error('Wrong original audio');if(a.readyState<1)await new Promise((resolve,reject)=>{a.onloadedmetadata=resolve;a.onerror=reject});if(!(a.duration>0))throw Error('No audio duration');a.currentTime=Math.max(0,a.duration-.05)})()`);await pause(200);
   for(let i=0;i<2;i++){await click('▶ Play recording');await pause(100);await run(`document.querySelector('audio').currentTime=document.querySelector('audio').duration-.05`);await pause(200)}
   await contains('0 plays left');await type('textarea',data.listenType[0].text);await click('Next');await contains('Nice!');await finish();
-  await section('Read Aloud');await click('Next page');await question(60);await contains(data.readAloud[59].prompt);await click('Submit');await contains('Your response');await finish();
+  await section('Read Aloud');await question(60);await contains(data.readAloud[59].prompt);await click('Submit');await contains('Your response');await finish();
   await section('Interactive Reading');await question(40);const ir=data.interactiveReading[39];
   for(const b of ir.blanks){await run(`[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Select a word')).click()`);await pause(50);await click(b.answer)}
   await click('Next');await contains('40.2)');await choice(ir.sentence.answer);await click('Next');

@@ -2,6 +2,10 @@
 
 const SETTINGS_KEY = 'det.settings'
 const HISTORY_KEY = 'det.history'
+// Compact, uncapped record of every practice/question the user has finished,
+// keyed by attempt title. History keeps only the latest 40 full attempts, so
+// solved marks live here and survive no matter how many questions are done.
+const PROGRESS_KEY = 'det.progress'
 
 const DEFAULT_SETTINGS = {
   apiKey: '',            // Anthropic API key (can also come from VITE_ANTHROPIC_API_KEY)
@@ -62,6 +66,7 @@ export function upsertAttempt(attempt) {
   let h = getHistory().filter(a => a.id !== attempt.id)
   h.unshift({ ...attempt, date: attempt.date || new Date().toISOString() })
   h = h.slice(0, 40)
+  recordProgress(attempt)
   while (h.length) {
     try { localStorage.setItem(HISTORY_KEY, JSON.stringify(h)); return }
     catch { h.pop() } // quota exceeded — drop the oldest and retry
@@ -70,4 +75,49 @@ export function upsertAttempt(attempt) {
 
 export function clearHistory() {
   localStorage.removeItem(HISTORY_KEY)
+}
+
+/** { [title]: { best, last, date } } — seeded once from older history. */
+export function getProgress() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(PROGRESS_KEY))
+    if (saved && typeof saved === 'object') return saved
+  } catch { /* fall through and rebuild */ }
+  const seeded = {}
+  for (const a of [...getHistory()].reverse()) {
+    if (!a?.title) continue
+    const prev = seeded[a.title]
+    const score = Number.isFinite(a.overall) ? a.overall : null
+    seeded[a.title] = { best: Math.max(prev?.best ?? -Infinity, score ?? -Infinity), last: score, date: a.date || null }
+    if (!Number.isFinite(seeded[a.title].best)) seeded[a.title].best = null
+  }
+  try { localStorage.setItem(PROGRESS_KEY, JSON.stringify(seeded)) } catch { /* storage full */ }
+  return seeded
+}
+
+function recordProgress(attempt) {
+  if (!attempt?.title) return
+  const progress = getProgress()
+  const prev = progress[attempt.title]
+  const score = Number.isFinite(attempt.overall) ? attempt.overall : null
+  const best = [prev?.best, score].filter(Number.isFinite)
+  progress[attempt.title] = { best: best.length ? Math.max(...best) : null, last: score, date: attempt.date || new Date().toISOString() }
+  try { localStorage.setItem(PROGRESS_KEY, JSON.stringify(progress)) } catch { /* storage full; history still saved */ }
+}
+
+/** Titles of everything the user has completed on this device. */
+export function getCompletedTitles() {
+  const titles = new Set(Object.keys(getProgress()))
+  for (const a of getHistory()) if (a?.title) titles.add(a.title)
+  return titles
+}
+
+/** Start fresh: forget solved questions and results. Settings are kept unless asked. */
+export function clearAllProgress({ includeSettings = false } = {}) {
+  localStorage.removeItem(HISTORY_KEY)
+  localStorage.setItem(PROGRESS_KEY, '{}')
+  if (includeSettings) {
+    localStorage.removeItem(SETTINGS_KEY)
+    localStorage.removeItem('det.models')
+  }
 }

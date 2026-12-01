@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { getSettings, saveSettings, clearHistory } from '../lib/storage.js'
+import { getSettings, saveSettings, getProgress, getHistory, clearAllProgress } from '../lib/storage.js'
 import { detectBackend } from '../lib/ai.js'
 import { englishVoices, scoreVoice, guessGender, pickVoice, speak, stopSpeaking, ttsSupported, usableVoices } from '../lib/tts.js'
 import AccountDialog from '../components/AccountDialog.jsx'
@@ -382,10 +382,36 @@ export default function Settings({ go }) {
 
         <div className="flex items-center justify-between gap-3">
           <button className="btn" onClick={save}>{saved ? '✓ Saved' : 'Save settings'}</button>
-          <button className="btn-ghost text-sm !text-red-400" onClick={() => { if (confirm('Delete all saved results?')) { clearHistory(); go({ name: 'home' }) } }}>
-            Clear result history
-          </button>
         </div>
+
+        <StartFresh go={go} />
+      </div>
+    </div>
+  )
+}
+
+/** Everything solved is saved on this device; this lets anyone start over. */
+function StartFresh({ go }) {
+  const solved = Object.keys(getProgress()).length
+  const results = getHistory().length
+  const reset = includeSettings => {
+    const msg = includeSettings
+      ? 'Reset everything? This deletes all solved questions, saved results, and your settings (voices, speed, AI account/API key). This cannot be undone.'
+      : `Clear all progress? This deletes ${solved} solved question${solved === 1 ? '' : 's'} and ${results} saved result${results === 1 ? '' : 's'}. Your settings stay. This cannot be undone.`
+    if (!confirm(msg)) return
+    clearAllProgress({ includeSettings })
+    go({ name: 'home' })
+  }
+  return (
+    <div className="rounded-2xl border-2 border-neutral-200 p-4">
+      <h2 className="font-black">Saved progress</h2>
+      <p className="mt-1 text-sm font-semibold text-neutral-500">
+        Everything you solve is saved on this device automatically: <b>{solved}</b> solved question{solved === 1 ? '' : 's'}, <b>{results}</b> recent result{results === 1 ? '' : 's'} you can reopen.
+      </p>
+      <p className="mt-1 text-xs font-semibold text-neutral-400">Sharing this computer, or want a clean slate? Clear it below to start fresh.</p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button className="btn-ghost text-sm !text-red-500" onClick={() => reset(false)}>Clear progress &amp; start fresh</button>
+        <button className="btn-ghost text-sm !text-red-400" onClick={() => reset(true)}>Reset everything (incl. settings)</button>
       </div>
     </div>
   )

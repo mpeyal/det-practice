@@ -54,11 +54,11 @@ app.whenReady().then(async()=>{
   if(clipGender(scenarioSrc)!=='male'||clipGender(partnerSrc)!=='female')throw Error('Conversation speaker pair incorrect');
   await wait(`!![...document.querySelectorAll('button')].find(b=>b.textContent==='Audio played'&&b.disabled)`,'Conversation replay not limited');
   await click('✕');await click('← Back');await section('GPN DET Sample');await click('Untimed practice');await section('Interactive Listening');
-  await run(`[...document.querySelectorAll('button')].find(b=>b.firstElementChild?.textContent==='Question 1').click()`);await pause(70);
+  await run(`document.querySelector('button[data-question="1"]').click()`);await pause(70);
   await run(`document.querySelector('button.choice').click()`);await pause(40);await click('Next');await finishAudio();
   await wait(`document.body.textContent.includes('0 plays left')`,'GPN one-play limit');await click('✕');
   await click('← GPN sections');await section('Listen and Type');
-  await run(`[...document.querySelectorAll('button')].find(b=>b.firstElementChild?.textContent==='Question 1').click()`);
+  await run(`document.querySelector('button[data-question="1"]').click()`);
   await wait(`(()=>{const a=document.querySelector('audio');return a?.src.endsWith('/gpn/audio/listenType-1.mp3')&&a.readyState>=2})()`,'Original GPN QR recording changed or failed');
   await click('✕');
   await click('← GPN sections');await click('← Home');await click('⚙️ Settings');

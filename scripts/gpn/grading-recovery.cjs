@@ -8,7 +8,7 @@ app.whenReady().then(async()=>{
  const wait=async(code,label,timeout=12000)=>{const end=Date.now()+timeout;while(Date.now()<end){if(await run(code))return;await pause(30)}throw Error(label)};
  const click=async t=>{await run(`(()=>{const b=[...document.querySelectorAll('button')].find(b=>b.textContent.trim()===${js(t)});if(!b||b.disabled)throw Error('Button unavailable '+${js(t)});b.click()})()`);await pause(30)};
  const section=async t=>{await run(`[...document.querySelectorAll('button')].find(b=>b.querySelector('h2')?.textContent===${js(t)}).click()`);await pause(30)};
- const q1=async()=>{await run(`[...document.querySelectorAll('button')].find(b=>b.firstElementChild?.textContent.replace(' ✓','')==='Question 1').click()`);await pause(30)};
+ const q1=async()=>{await run(`document.querySelector('button[data-question="1"]').click()`);await pause(30)};
  try{
   await win.loadURL(`http://localhost:${port}`);await wait(`document.body.textContent.includes('GPN DET Sample')`,'Home');
   await run(`localStorage.setItem('det.settings',JSON.stringify({apiKey:'automated-test-placeholder'}));window.realFetch=window.fetch;window.apiCalls=0;window.fetch=async(url,opts)=>{if(String(url).includes('api.anthropic.com/v1/messages')){window.apiCalls++;if(apiCalls===1)return new Response('temporary failure',{status:503});return new Response(JSON.stringify({content:[{type:'text',text:JSON.stringify({score:100,cefr:'B2',task_fulfillment:'Relevant.',coherence:'Clear.',vocabulary:'Useful.',grammar:'Accurate.',summary:'Develop the answer.',improved_version:'A complete test example.'})}]}),{headers:{'Content-Type':'application/json'}})}return realFetch(url,opts)};void 0`);

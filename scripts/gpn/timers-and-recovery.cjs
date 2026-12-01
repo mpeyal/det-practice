@@ -8,7 +8,7 @@ app.whenReady().then(async()=>{
  const wait=async(code,label,timeout=12000)=>{const end=Date.now()+timeout;while(Date.now()<end){if(await run(code))return;await pause(30)}throw Error(label)};
  const click=async t=>{await run(`(()=>{const b=[...document.querySelectorAll('button')].find(b=>b.textContent.trim()===${js(t)});if(!b||b.disabled)throw Error('Button unavailable '+${js(t)});b.click()})()`);await pause(30)};
  const section=async t=>{await run(`[...document.querySelectorAll('button')].find(b=>b.querySelector('h2')?.textContent===${js(t)}).click()`);await pause(30)};
- const q1=async()=>{await run(`[...document.querySelectorAll('button')].find(b=>b.firstElementChild?.textContent.replace(' ✓','')==='Question 1').click()`);await pause(30)};
+ const q1=async()=>{await run(`document.querySelector('button[data-question="1"]').click()`);await pause(30)};
  try{
   await win.loadURL(`http://localhost:${port}`);await wait(`document.body.textContent.includes('GPN DET Sample')`,'Home');
   await run(`window.originalSetInterval=window.setInterval;window.setInterval=(f,ms,...args)=>originalSetInterval(f,ms===1000?10:ms,...args);navigator.mediaDevices.getUserMedia=async()=>{throw new DOMException('Simulated mic denial','NotAllowedError')};void 0`);
