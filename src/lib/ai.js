@@ -64,7 +64,7 @@ export async function backendGrade({ kind, taskLabel, prompt, response }) {
   // a real grading result tells us whether the model works: refresh the status pill
   window.dispatchEvent(new Event('parrot-ai-status-changed'))
   if (!j.ok) throw new Error(j.error || 'backend grading failed')
-  return parseGradeReply(j.text)
+  return { ...parseGradeReply(j.text), gradedBy: { provider: j.providerLabel || '', model: j.modelLabel || j.model || '', modelId: j.resolvedModel || j.model || '', via: 'subscription', at: new Date().toISOString() } }
 }
 
 // Model choices. IDs work for the API directly and map to the right CLI alias
@@ -217,7 +217,16 @@ export async function aiGrade({ kind, taskLabel, prompt, response }) {
   }
   const data = await res.json()
   const text = (data.content || []).map(b => b.text || '').join('')
-  return parseGradeReply(text)
+  const used = data.model || model // the API reports the exact model that answered
+  return { ...parseGradeReply(text), gradedBy: { provider: 'Claude API key', model: prettyModelName(used), modelId: used, via: 'api-key', at: new Date().toISOString() } }
+}
+
+/** "claude-opus-5-5" → "Claude Opus 5.5", "gpt-6-luna" → "GPT-6-Luna". */
+export function prettyModelName(id) {
+  const m = /^claude-(opus|sonnet|haiku)-(\d+)(?:-(\d{1,2})(?=$|-))?/i.exec(id || '')
+  if (m) return `Claude ${m[1][0].toUpperCase()}${m[1].slice(1)} ${m[2]}${m[3] ? `.${m[3]}` : ''}`
+  if (/^gpt/i.test(id || '')) return id.split('-').map(w => /^gpt$/i.test(w) ? 'GPT' : w.charAt(0).toUpperCase() + w.slice(1)).join('-')
+  return id || 'unknown model'
 }
 
 // Self-scoring rubric shown in the offline fallback.

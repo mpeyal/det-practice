@@ -53,6 +53,16 @@ const BANDS = [
  * AI marking when online + key configured; otherwise (and always, as a
  * baseline) the bundled model answer + rubric with self-scoring.
  */
+/** Which AI produced this grade, saved with it (older grades predate this). */
+function MarkedBy({ by }) {
+  const when = by?.at ? new Date(by.at).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : ''
+  return (
+    <p data-testid="marked-by" className="mt-2 text-xs font-bold text-neutral-500" title={by?.modelId ? `Model id: ${by.modelId}` : undefined}>
+      🤖 {by ? <>Marked by <span className="text-neutral-700">{by.model}</span>{by.provider ? ` · ${by.provider}` : ''}{when ? ` · ${when}` : ''}</> : 'Marked by: not recorded (graded before ParrotReady 1.6.7)'}
+    </p>
+  )
+}
+
 export default function SubjectiveReview({ item, response, selfScore, savedResult, onScore, onResult, history = false }) {
   const info = subjectiveInfo(item, response)
   const [ai, setAi] = useState(savedResult || null)
@@ -122,7 +132,7 @@ export default function SubjectiveReview({ item, response, selfScore, savedResul
 
   const readPastedReply = () => {
     try {
-      const res = parseGradeReply(pasted)
+      const res = { ...parseGradeReply(pasted), gradedBy: { provider: 'Claude', model: 'claude.ai (reply pasted in)', modelId: '', via: 'paste', at: new Date().toISOString() } }
       applyGrade(res)
       setPasteError('')
     } catch (e) {
@@ -146,6 +156,7 @@ export default function SubjectiveReview({ item, response, selfScore, savedResul
             <div className="rounded-xl bg-[#1cb0f6] px-3 py-1 text-xl font-black text-white">{ai.score10to160}</div>
             <div className="font-bold">Estimated practice grade · CEFR {ai.cefr}</div>
           </div>
+          <MarkedBy by={ai.gradedBy} />
           <p className="mt-2 text-sm font-semibold">{ai.summary}</p>
           <div className="mt-3 grid gap-2 text-sm md:grid-cols-2">
             <div><b>Task fulfillment:</b> {ai.feedback.taskFulfillment}</div>

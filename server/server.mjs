@@ -661,10 +661,15 @@ function makeHandler(distDir) {
       const effective = model || (await signInStatus()).defaultModel?.id || ''
       noteModelResult(account.provider, effective, result.ok, result.error, result.resolvedModel)
       if (!result.ok) {
-        const label = (await signInStatus()).models.find(m => m.id === effective)?.label || effective
+        const label = (await signInStatus()).models.find(m => m.id === effective)?.label || (account.provider === 'openai' && effective ? prettyOpenAiModel(effective) : effective)
         result.error = friendlyGradeError(account.provider, label, result.error)
       }
       result.model = effective
+      // who marked this answer — saved with the grade and shown on its card
+      result.providerLabel = account.provider === 'openai' ? 'ChatGPT' : 'Claude'
+      result.modelLabel = account.provider === 'claude'
+        ? (result.resolvedModel ? prettyClaudeModel(result.resolvedModel) : claudeLabel(effective))
+        : ((await signInStatus()).models.find(m => m.id === effective)?.label || (effective ? prettyOpenAiModel(effective) : 'ChatGPT default model'))
       sendJson(res, result.ok ? 200 : 502, result)
     })
     return

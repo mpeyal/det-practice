@@ -466,3 +466,16 @@ are picked up automatically once Claude Code updates — nothing to change in th
 "Claude Opus (newest)"). Labels refresh with the daily check or any graded answer.
 `/api/status` returns `labels{id: name}` used by the AccountDialog dropdown.
 Name parsing ignores trailing -YYYYMMDD dates. Test: `node scripts/test-model-names.mjs`.
+
+## "Marked by" on grade cards + release 1.6.7 (2026-11-30)
+
+- Every AI grade result carries `gradedBy {provider, model, modelId, via, at}`:
+  subscription grading from `/api/grade` (`providerLabel`, `modelLabel`, exact
+  Claude id via `resolvedModel`), API-key grading (`data.model` from the API), or a
+  pasted claude.ai reply (`via: 'paste'`). `SubjectiveReview` shows "🤖 Marked by
+  <model> · <provider> · <date>"; it is saved in history `subjectiveResults` and
+  shown when reopened. Older grades say "not recorded (graded before 1.6.7)".
+- Test: `npx electron scripts/marked-by-check.cjs` (fixture grading, no real AI).
+- Release notes: `docs/releases/v1.6.7.md`. `gh` is not installed here, so the
+  release body is not applied automatically; the tag-triggered workflow
+  (`build-installers.yml`, softprops/action-gh-release) uploads the .exe and .dmg.
