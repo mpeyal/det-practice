@@ -10,6 +10,7 @@ import PracticeSets from './screens/PracticeSets.jsx'
 import PracticeRunner from './screens/PracticeRunner.jsx'
 import Review from './screens/Review.jsx'
 import Settings from './screens/Settings.jsx'
+import AiStatus from './components/AiStatus.jsx'
 import { assembleExam, assemblePractice, assembleSkillPractice, TYPE_LABELS } from './lib/exam.js'
 import { assembleGpnRun, gpnRunTitle, gpnSection } from './lib/gpnPractice.js'
 import { recordQuestionResult, setResume } from './lib/storage.js'
@@ -28,7 +29,7 @@ export default function App() {
       content = <Home go={go} />
       break
     case 'settings':
-      content = <Settings go={go} />
+      content = <Settings key={screen.openAccount ? 'account' : 'plain'} go={go} openAccount={!!screen.openAccount} />
       break
     case 'lobby':
       content = <ExamLobby go={go} />
@@ -134,5 +135,5 @@ export default function App() {
       content = <Home go={go} />
   }
 
-  return <div className="min-h-full px-4 py-6 sm:py-10">{content}</div>
+  return <div className="min-h-full px-4 pt-6 pb-14 sm:pt-10">{content}<AiStatus go={go} /></div>
 }

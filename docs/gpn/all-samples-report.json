@@ -1,5 +1,5 @@
 {
-  "started": "2026-09-24T02:21:06.120Z",
+  "started": "2026-12-01T03:37:42.311Z",
   "dist": "/Applications/ParrotReady.app/Contents/Resources/app/dist",
   "passed": [
     "Read and Complete 1",
@@ -1167,5 +1167,5 @@
   "grading": "controlled replies; separate live-provider check",
   "grades": 460,
   "rendererErrors": [],
-  "finished": "2026-09-24T02:26:09.884Z"
+  "finished": "2026-12-01T03:45:55.107Z"
 }

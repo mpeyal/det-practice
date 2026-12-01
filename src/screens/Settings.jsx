@@ -334,11 +334,11 @@ function StudioReady() {
 
 /* ---------- main screen ---------- */
 
-export default function Settings({ go }) {
+export default function Settings({ go, openAccount = false }) {
   const [s, setS] = useState(getSettings())
   const [saved, setSaved] = useState(false)
   const [backend, setBackend] = useState(false)
-  const [showAccount, setShowAccount] = useState(false)
+  const [showAccount, setShowAccount] = useState(openAccount)
   useEffect(() => { detectBackend().then(b => setBackend(!!b)) }, [])
 
   const save = () => { const { gradingModels, ...settings } = s; saveSettings(settings); setSaved(true); setTimeout(() => setSaved(false), 1500) }

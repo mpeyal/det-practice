@@ -254,6 +254,62 @@ async function accountStatus() {
   return st
 }
 
+// ---- compact AI status for the always-visible status pill ----
+// Which provider marks answers, its default model (with a readable name) and
+// whether it is signed in. Cached briefly: each check spawns the provider CLI.
+let statusCache = null
+const STATUS_TTL_MS = 30000
+
+function prettyClaudeModel(id) {
+  if (!id) return 'Claude (default model)'
+  const alias = { opus: 'Claude Opus', sonnet: 'Claude Sonnet', haiku: 'Claude Haiku' }[id]
+  if (alias) return alias
+  const m = /^claude-(opus|sonnet|haiku)-(\d+)(?:-(\d))?/i.exec(id)
+  if (m) return `Claude ${m[1][0].toUpperCase()}${m[1].slice(1)} ${m[2]}${m[3] ? `.${m[3]}` : ''}`
+  return id
+}
+
+async function aiStatus() {
+  if (statusCache && Date.now() - statusCache.at < STATUS_TTL_MS) return statusCache.value
+  redetectClaude()
+  redetectCodex()
+  const provider = account.provider
+  let online = false, reason = '', defaultModel = null, models = []
+  if (provider === 'openai') {
+    const home = process.env.CODEX_HOME || join(os.homedir(), '.codex')
+    try {
+      const cache = JSON.parse(await readFile(join(home, 'models_cache.json'), 'utf8'))
+      models = (cache.models || []).filter(m => m.visibility === 'list').map(m => ({ id: m.slug, label: m.display_name || m.slug }))
+    } catch { /* catalog not cached yet */ }
+    try {
+      const id = /^\s*model\s*=\s*"([^"]+)"/m.exec(await readFile(join(home, 'config.toml'), 'utf8'))?.[1]
+      if (id) defaultModel = { id, label: models.find(m => m.id === id)?.label || id }
+    } catch { /* no config: Codex picks its own default */ }
+    if (!defaultModel) defaultModel = { id: '', label: 'ChatGPT (default model)' }
+    if (!CODEX) reason = 'ChatGPT’s codex CLI is not installed'
+    else {
+      const r = await runCodexCmd(['login', 'status'], { timeout: 10000 })
+      online = r.ok
+      if (!online) reason = 'Not signed in to ChatGPT'
+    }
+  } else {
+    models = [{ id: 'opus', label: 'Claude Opus' }, { id: 'sonnet', label: 'Claude Sonnet' }, { id: 'haiku', label: 'Claude Haiku' }]
+    let id = ''
+    try { id = JSON.parse(await readFile(join(os.homedir(), '.claude', 'settings.json'), 'utf8')).model || '' } catch { /* none set */ }
+    defaultModel = { id, label: prettyClaudeModel(id) }
+    if (!CLI_FOUND) reason = 'Claude Code CLI is not installed'
+    else if (account.overrideValue) online = true // per-app API key / token supplied
+    else {
+      const r = await runClaudeCmd(['auth', 'status'], { timeout: 10000 })
+      try { online = !!JSON.parse(r.out.match(/\{[\s\S]*\}/)?.[0] || '{}').loggedIn } catch { online = false }
+      if (!online) reason = 'Not signed in to Claude'
+    }
+  }
+  const value = { provider, providerLabel: provider === 'openai' ? 'ChatGPT' : 'Claude', online, reason, defaultModel, models }
+  statusCache = { at: Date.now(), value }
+  return value
+}
+
 function which(cmd) {
   const isWin = process.platform === 'win32'
   const paths = (process.env.PATH || '').split(isWin ? ';' : ':')
@@ -381,6 +437,12 @@ function makeHandler(distDir) {
     return
   }
 
+  if (url.pathname === '/api/status') {
+    if (url.searchParams.has('refresh')) statusCache = null
+    sendJson(res, 200, { ok: true, ...(await aiStatus()) })
+    return
+  }
+
   // --- account management (mirrors the NeuroVAT "Claude account" dialog) ---
   if (url.pathname === '/api/account' && req.method === 'GET') {
     redetectClaude() // re-scan for the CLI (user may have just installed/logged in)
@@ -396,6 +458,7 @@ function makeHandler(distDir) {
       let body = {}
       try { body = raw ? JSON.parse(raw) : {} } catch {}
       const action = url.pathname.split('/').pop()
+      statusCache = null // provider, login or key may change: recheck the status pill
 
       if (action === 'login') {
         if (!CLI_FOUND) { sendJson(res, 503, { ok: false, error: 'claude CLI not found' }); return }

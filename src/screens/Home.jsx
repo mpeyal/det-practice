@@ -1,11 +1,13 @@
 import React, { useEffect, useState } from 'react'
 import { getHistory } from '../lib/storage.js'
-import { detectBackend } from '../lib/ai.js'
+import { readStatus } from '../components/AiStatus.jsx'
 
 export default function Home({ go }) {
   const history = getHistory().slice(0, 6)
-  const [backend, setBackend] = useState(false)
-  useEffect(() => { detectBackend().then(b => setBackend(!!b)) }, [])
+  // same check as the bottom-left status pill, so the banner and pill always agree
+  const [ai, setAi] = useState(null)
+  useEffect(() => { readStatus(false).then(setAi) }, [])
+  const backend = !!ai?.online
   return (
     <div className="mx-auto w-full max-w-3xl pb-16">
       <header className="mb-8 flex items-center justify-between">
@@ -51,7 +53,7 @@ export default function Home({ go }) {
 
       <div className={`mt-4 rounded-2xl px-4 py-3 text-sm font-bold ${backend ? 'bg-[#d7ffb8] text-[#3f8f00]' : 'bg-neutral-100 text-neutral-500'}`}>
         {backend
-          ? '✨ AI marking is ON through your selected subscription — writing & speaking grade automatically.'
+          ? `✨ AI marking is ON (${ai.model}${ai.provider ? ` via ${ai.provider}` : ''}) — writing & speaking grade automatically.`
           : '📴 Offline mode — writing & speaking use bundled model answers + self-scoring. In Settings, sign in to Claude or ChatGPT Codex to enable AI marking.'}
       </div>
 

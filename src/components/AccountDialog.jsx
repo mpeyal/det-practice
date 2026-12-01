@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react'
+import { announceAiChange } from './AiStatus.jsx'
 import { getAccount, accountAction } from '../lib/ai.js'
 import { getSettings, saveSettings } from '../lib/storage.js'
 
@@ -35,7 +36,7 @@ export default function AccountDialog({ onClose }) {
       if (j.providers) setSt(j)
       else await refresh()
     } catch (e) { setError(String(e.message || e)) }
-    finally { setBusy(false) }
+    finally { setBusy(false); announceAiChange() }
   }
 
   const acc = st?.account
@@ -88,6 +89,7 @@ export default function AccountDialog({ onClose }) {
                 const next = { ...gradingModels, [st.provider]: e.target.value }
                 setGradingModels(next)
                 saveSettings({ gradingModels: next })
+                announceAiChange()
               }}>
                 <option value="">Automatic (CLI default)</option>
                 {selectedModel && !modelOptions.some(m => m.id === selectedModel) && <option value={selectedModel}>{selectedModel}</option>}

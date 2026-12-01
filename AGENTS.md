@@ -391,3 +391,33 @@ was boring (especially Read and Select's 500). GPN sections now run **continuous
   they still exercise per-question answer screens, and accept "Finish & see results"
   where they used "See summary". ui-smoke, timers-and-recovery, grading-recovery,
   voice-ui-check and progress-check PASS.
+
+## AI status pill — 1.6.4 (2026-11-30, installed)
+
+User asked how to know which AI marks answers and whether it works. Bottom-left of
+every screen (`src/components/AiStatus.jsx`, rendered in `App.jsx`) shows the active
+grading model and a green (online) or gray (offline) dot, e.g. "GPT-6-Astra online".
+Clicking opens Settings with the AI Account dialog open (`Settings openAccount`).
+
+- `server/server.mjs` `GET /api/status` → `{provider, providerLabel, online, reason,
+  defaultModel:{id,label}, models}`. ChatGPT: default model from
+  `~/.codex/config.toml` (`model = "…"`), names from `models_cache.json`, online =
+  `codex login status`. Claude: `~/.claude/settings.json` model or "default",
+  online = `claude auth status` loggedIn (or a per-app override key). Cached 30 s;
+  any `/api/account/*` action or `?refresh=1` clears it.
+- The pill shows the user's chosen model (`settings.gradingModels[provider]`) when
+  set, else the provider default. AccountDialog fires `announceAiChange()` after
+  provider/login/model changes so the pill updates immediately; it also rechecks on
+  window focus, online/offline events and every 60 s.
+- No local server (web/PWA): API key → "Claude <model>" online when the browser is
+  online; otherwise "No AI connected · offline".
+- Home banner now uses the same check (`readStatus`) so it never says "ON" while
+  signed out, and names the model.
+- Tests: `npx electron scripts/ai-status-check.cjs` (real status, position, live
+  model switch, simulated signed-out, click-through, file:// fallback). Note:
+  timers-and-recovery/grading-recovery/all-samples default to the INSTALLED app;
+  use `TEST_DIST=$PWD/dist` to test a fresh build. grading-recovery now keeps
+  `gpnCheckEach` when it seeds its API-key settings.
+- Full exhaustive run on installed 1.6.3: 1,160/1,160 attempts, 0 failures, 0
+  renderer errors (`docs/gpn/all-samples-report.json`). A first attempt stopped at
+  ~520 with the test window destroyed and no app error; it did not recur.
