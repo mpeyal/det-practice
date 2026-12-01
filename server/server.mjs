@@ -142,7 +142,10 @@ function redetectCodex() {
   return { cli: CODEX, found: !!CODEX }
 }
 
-// ---- per-app account state (never written to disk; lives in this process) ----
+// ---- per-app account state ----
+// The provider choice (and a manual Claude CLI path) is remembered between
+// launches in the desktop app's data folder. Secrets — per-app API keys and
+// tokens — are never written to disk; they live only in this process.
 // Mirrors the NeuroVAT "Claude account" dialog: switch provider, override the
 // login for THIS app only, without touching the global Claude Code login.
 const account = {
@@ -151,6 +154,16 @@ const account = {
   overrideValue: null,
   openaiKey: null,
   claudePath: null,        // manual CLI path (from `which claude`) — always wins
+}
+const ACCOUNT_FILE = process.env.PARROT_DATA_DIR ? join(process.env.PARROT_DATA_DIR, 'account-prefs.json') : null
+try {
+  const saved = ACCOUNT_FILE ? JSON.parse(readFileSync(ACCOUNT_FILE, 'utf8')) : {}
+  if (['claude', 'openai'].includes(saved.provider)) account.provider = saved.provider
+  if (typeof saved.claudePath === 'string' && existsSync(saved.claudePath)) account.claudePath = saved.claudePath
+} catch { /* first launch: keep defaults */ }
+function saveAccountPrefs() {
+  if (!ACCOUNT_FILE) return
+  try { writeFileSync(ACCOUNT_FILE, JSON.stringify({ provider: account.provider, claudePath: account.claudePath })) } catch { /* read-only */ }
 }
 
 // environment for a spawned CLI, applying the per-app override
@@ -563,7 +576,10 @@ function makeHandler(distDir) {
 
   if (url.pathname === '/api/status') {
     if (url.searchParams.has('refresh')) statusCache = null
-    const model = url.searchParams.get('model') || ''
+    // The client sends its saved choice for each provider; pick the one for the
+    // provider that is active right now, so a just-switched provider never gets
+    // the other provider's model.
+    const model = url.searchParams.get(`model_${account.provider}`) ?? url.searchParams.get('model') ?? ''
     if (model && !/^[a-z0-9._-]+$/i.test(model)) { sendJson(res, 400, { ok: false, error: 'invalid model' }); return }
     if (url.searchParams.has('recheck')) modelHealth.delete(`${account.provider}:${model || (await signInStatus()).defaultModel?.id || ''}`)
     sendJson(res, 200, { ok: true, ...(await aiStatus(model, { verify: !url.searchParams.has('noverify') })) })
@@ -615,6 +631,7 @@ function makeHandler(distDir) {
         const p = String(body.provider || '').toLowerCase()
         if (!['claude', 'openai'].includes(p)) { sendJson(res, 400, { ok: false, error: 'provider must be claude|openai' }); return }
         account.provider = p
+        saveAccountPrefs()
         redetectCodex()
         sendJson(res, 200, { ok: true, ...(await accountStatus()) })
         return
@@ -638,6 +655,7 @@ function makeHandler(distDir) {
         const p = String(body.path || '').trim().replace(/^["']|["']$/g, '')
         if (p && !existsSync(p)) { sendJson(res, 400, { ok: false, error: `No file at "${p}" — paste the exact output of \`which claude\`.` }); return }
         account.claudePath = p || null
+        saveAccountPrefs()
         redetectClaude()
         sendJson(res, 200, { ok: true, ...(await accountStatus()) })
         return
@@ -685,6 +703,7 @@ function makeHandler(distDir) {
  * - distDir defaults to ../dist relative to this file (used by `npm run serve`).
  */
 export function startServer({ port = PORT, distDir = DIST } = {}) {
+  redetectClaude() // apply a remembered manual Claude CLI path
   const server = createServer(makeHandler(distDir))
   return new Promise((resolve) => {
     server.listen(port, () => {

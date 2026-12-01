@@ -479,3 +479,26 @@ Name parsing ignores trailing -YYYYMMDD dates. Test: `node scripts/test-model-na
 - Release notes: `docs/releases/v1.6.7.md`. `gh` is not installed here, so the
   release body is not applied automatically; the tag-triggered workflow
   (`build-installers.yml`, softprops/action-gh-release) uploads the .exe and .dmg.
+
+## Provider choice survives restarts — 1.6.8 (2026-11-30, installed)
+
+User: after restarting, ParrotReady went back to GPT-6-Astra although they had
+chosen Claude Opus. Cause: `account.provider` lived only in server memory and reset
+to 'openai' on every launch; the per-provider model choice (`gradingModels`) was
+saved but the provider was not. Now `{provider, claudePath}` is saved to
+`<userData>/account-prefs.json` (userData = `~/Library/Application Support/
+det-practice`). Per-app API keys/tokens are still never written to disk.
+
+Second bug found in the user's `model-health.json`: right after switching provider,
+the client sent the previous provider's model (gpt-5.6-terra was probed against
+Claude → "unrecognized_model"). `/api/status` now receives `model_openai` and
+`model_claude` and uses the active provider's one; the client no longer caches
+the provider.
+
+Spotlight note: on this Mac none of the user-installed apps in /Applications
+(Claude, Firefox, Chrome, ParrotReady…) are in the Spotlight index, only system
+apps. `mdimport -t` imports ParrotReady fine; the index itself needs rebuilding
+by the user (`sudo mdutil -E /`). `lsregister -f` was run for ParrotReady.
+
+Test: `node scripts/test-account-prefs.mjs` (restart persistence, per-provider
+model, no secrets on disk).

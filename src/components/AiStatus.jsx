@@ -15,18 +15,17 @@ export const announceAiChange = () => window.dispatchEvent(new Event(AI_STATUS_E
  * returns at once (may report "checking"); `verify:true` waits for a one-word probe
  * when that model has not been checked recently.
  */
-let lastProvider = null // the chosen model is stored per provider; learn it once
 export async function fetchAiStatus({ refresh = false, verify = true, recheck = false } = {}) {
-  if (!lastProvider || refresh) lastProvider = (await (await fetch('/api/status?noverify=1')).json()).provider
-  const chosen = getSettings().gradingModels?.[lastProvider] || ''
+  // send the saved model for BOTH providers; the server uses the active one
+  const chosen = getSettings().gradingModels || {}
   const q = new URLSearchParams()
-  if (chosen) q.set('model', chosen)
+  q.set('model_openai', chosen.openai || '')
+  q.set('model_claude', chosen.claude || '')
   if (refresh) q.set('refresh', '1')
   if (!verify) q.set('noverify', '1')
   if (recheck) q.set('recheck', '1')
   const j = await (await fetch(`/api/status?${q}`)).json()
   if (!j.ok) throw new Error('status unavailable')
-  if (j.provider !== lastProvider) { lastProvider = j.provider; return fetchAiStatus({ verify, recheck }) } // provider switched
   return j
 }
 
